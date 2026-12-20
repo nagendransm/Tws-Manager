@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import '../services/tws_service.dart';
 import '../widgets/earbud_visual.dart';
+import 'devices_screen.dart';
 import 'equalizer_screen.dart';
 import 'noise_cancellation_screen.dart';
 import 'find_earbuds_screen.dart';
@@ -73,6 +74,11 @@ class _DashboardScreenState extends State<DashboardScreen> {
         ),
         actions: [
           IconButton(
+            tooltip: "Add / Manage Devices",
+            icon: const Icon(Icons.add_circle_outline_rounded, color: Color(0xFF00BBF9), size: 21),
+            onPressed: () => setState(() => _currentNavIndex = 1),
+          ),
+          IconButton(
             tooltip: "Auto-Scan Status",
             icon: service.isScanning
                 ? const SizedBox(
@@ -100,11 +106,13 @@ class _DashboardScreenState extends State<DashboardScreen> {
         children: [
           // Screen 1: Dashboard Home (FITS ON 1ST SCREEN WITHOUT ANY SCROLLING)
           _buildCompactHomeView(context, service),
-          // Screen 2: 13mm Driver Equalizer
+          // Screen 2: Add & Manage Devices
+          DevicesScreen(service: service),
+          // Screen 3: 13mm Driver Equalizer
           EqualizerScreen(service: service),
-          // Screen 3: AI-ENC Noise Filter
+          // Screen 4: AI-ENC Noise Filter
           NoiseCancellationScreen(service: service),
-          // Screen 4: Touch Controls
+          // Screen 5: Touch Controls
           TouchControlsScreen(service: service),
         ],
       ),
@@ -124,7 +132,12 @@ class _DashboardScreenState extends State<DashboardScreen> {
           NavigationDestination(
             icon: Icon(Icons.home_outlined),
             selectedIcon: Icon(Icons.home_rounded, color: Color(0xFF00BBF9)),
-            label: "Device",
+            label: "Home",
+          ),
+          NavigationDestination(
+            icon: Icon(Icons.devices_other_outlined),
+            selectedIcon: Icon(Icons.devices_other_rounded, color: Color(0xFF00BBF9)),
+            label: "Devices",
           ),
           NavigationDestination(
             icon: Icon(Icons.equalizer_outlined),
@@ -179,7 +192,7 @@ class _DashboardScreenState extends State<DashboardScreen> {
                           isConnected: dev.isConnected,
                           isBeeping: service.isPlayingFinderTone &&
                               (service.activeFinderSide == "LEFT" || service.activeFinderSide == "BOTH"),
-                          onTap: () => setState(() => _currentNavIndex = 3),
+                          onTap: () => setState(() => _currentNavIndex = 4),
                         ),
                         // Compact Case Visual Indicator
                         Column(
@@ -221,43 +234,73 @@ class _DashboardScreenState extends State<DashboardScreen> {
                           isConnected: dev.isConnected,
                           isBeeping: service.isPlayingFinderTone &&
                               (service.activeFinderSide == "RIGHT" || service.activeFinderSide == "BOTH"),
-                          onTap: () => setState(() => _currentNavIndex = 3),
+                          onTap: () => setState(() => _currentNavIndex = 4),
                         ),
                       ],
                     ),
                     const SizedBox(height: 8),
-                    // Auto-Connected Pill & Proximity
-                    Container(
-                      padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
-                      decoration: BoxDecoration(
-                        color: dev.isConnected
-                            ? const Color(0xFF00F5D4).withValues(alpha: 0.12)
-                            : Colors.white10,
-                        borderRadius: BorderRadius.circular(12),
-                        border: Border.all(
-                          color: dev.isConnected
-                              ? const Color(0xFF00F5D4).withValues(alpha: 0.3)
-                              : Colors.white12,
+                    // Auto-Connected Pill & Action
+                    InkWell(
+                      borderRadius: BorderRadius.circular(12),
+                      onTap: () {
+                        if (!service.hasPermission) {
+                          service.requestPermissions();
+                        } else if (!dev.isConnected) {
+                          setState(() => _currentNavIndex = 1);
+                        }
+                      },
+                      child: Container(
+                        padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
+                        decoration: BoxDecoration(
+                          color: !service.hasPermission
+                              ? const Color(0xFFFF5964).withValues(alpha: 0.15)
+                              : dev.isConnected
+                                  ? const Color(0xFF00F5D4).withValues(alpha: 0.12)
+                                  : const Color(0xFF00BBF9).withValues(alpha: 0.12),
+                          borderRadius: BorderRadius.circular(12),
+                          border: Border.all(
+                            color: !service.hasPermission
+                                ? const Color(0xFFFF5964).withValues(alpha: 0.4)
+                                : dev.isConnected
+                                    ? const Color(0xFF00F5D4).withValues(alpha: 0.3)
+                                    : const Color(0xFF00BBF9).withValues(alpha: 0.3),
+                          ),
                         ),
-                      ),
-                      child: Row(
-                        mainAxisSize: MainAxisSize.min,
-                        children: [
-                          Icon(
-                            dev.isConnected ? Icons.check_circle_rounded : Icons.bluetooth_searching_rounded,
-                            size: 13,
-                            color: dev.isConnected ? const Color(0xFF00F5D4) : Colors.white60,
-                          ),
-                          const SizedBox(width: 5),
-                          Text(
-                            dev.isConnected ? "Auto-Connected & Synced" : "Searching for Earbuds...",
-                            style: TextStyle(
-                              color: dev.isConnected ? const Color(0xFF00F5D4) : Colors.white70,
-                              fontSize: 11,
-                              fontWeight: FontWeight.w600,
+                        child: Row(
+                          mainAxisSize: MainAxisSize.min,
+                          children: [
+                            Icon(
+                              !service.hasPermission
+                                  ? Icons.security_rounded
+                                  : dev.isConnected
+                                      ? Icons.check_circle_rounded
+                                      : Icons.add_circle_outline_rounded,
+                              size: 13,
+                              color: !service.hasPermission
+                                  ? const Color(0xFFFF5964)
+                                  : dev.isConnected
+                                      ? const Color(0xFF00F5D4)
+                                      : const Color(0xFF00BBF9),
                             ),
-                          ),
-                        ],
+                            const SizedBox(width: 5),
+                            Text(
+                              !service.hasPermission
+                                  ? "Tap to Grant Bluetooth Access"
+                                  : dev.isConnected
+                                      ? "Auto-Connected & Synced"
+                                      : "Tap to Add / Connect Device",
+                              style: TextStyle(
+                                color: !service.hasPermission
+                                    ? const Color(0xFFFF5964)
+                                    : dev.isConnected
+                                        ? const Color(0xFF00F5D4)
+                                        : const Color(0xFF00BBF9),
+                                fontSize: 11,
+                                fontWeight: FontWeight.w600,
+                              ),
+                            ),
+                          ],
+                        ),
                       ),
                     ),
                   ],
@@ -495,7 +538,7 @@ class _DashboardScreenState extends State<DashboardScreen> {
                     ),
                     icon: const Icon(Icons.equalizer_rounded, size: 18),
                     label: Text(service.activePreset, style: const TextStyle(fontWeight: FontWeight.bold, fontSize: 12)),
-                    onPressed: () => setState(() => _currentNavIndex = 1),
+                    onPressed: () => setState(() => _currentNavIndex = 2),
                   ),
                 ),
               ],

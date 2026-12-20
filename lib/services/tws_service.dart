@@ -19,9 +19,13 @@ class TwsService extends ChangeNotifier {
   );
 
   bool _isScanning = false;
+  bool _hasPermission = true;
+  bool _isBluetoothEnabled = true;
+  bool _isDiscovering = false;
   bool _isPlayingFinderTone = false;
   String _activeFinderSide = "NONE";
   List<Map<String, dynamic>> _pairedDevices = [];
+  final List<Map<String, dynamic>> _discoveredDevices = [];
   Timer? _autoConnectTimer;
 
   // Equalizer 5-Band settings (-10dB to +10dB)
@@ -31,9 +35,13 @@ class TwsService extends ChangeNotifier {
 
   TwsDevice get device => _device;
   bool get isScanning => _isScanning;
+  bool get hasPermission => _hasPermission;
+  bool get isBluetoothEnabled => _isBluetoothEnabled;
+  bool get isDiscovering => _isDiscovering;
   bool get isPlayingFinderTone => _isPlayingFinderTone;
   String get activeFinderSide => _activeFinderSide;
   List<Map<String, dynamic>> get pairedDevices => _pairedDevices;
+  List<Map<String, dynamic>> get discoveredDevices => _discoveredDevices;
   List<double> get eqBands => _eqBands;
   int get bassBoost => _bassBoost;
   String get activePreset => _activePreset;
@@ -52,7 +60,32 @@ class TwsService extends ChangeNotifier {
       if (call.method == 'onBluetoothStateChanged') {
         if (call.arguments is Map) {
           _updateFromNativeData(Map<String, dynamic>.from(call.arguments as Map));
+          _refreshPairedOnly();
         }
+      } else if (call.method == 'onDeviceDiscovered') {
+        if (call.arguments is Map) {
+          final dev = Map<String, dynamic>.from(call.arguments as Map);
+          final addr = dev['address'] as String?;
+          if (addr != null) {
+            final alreadyPaired = _pairedDevices.any(
+              (p) => (p['address'] as String?)?.toLowerCase() == addr.toLowerCase(),
+            );
+            if (!alreadyPaired) {
+              final existingIdx = _discoveredDevices.indexWhere(
+                (d) => (d['address'] as String?)?.toLowerCase() == addr.toLowerCase(),
+              );
+              if (existingIdx >= 0) {
+                _discoveredDevices[existingIdx] = dev;
+              } else {
+                _discoveredDevices.add(dev);
+              }
+              notifyListeners();
+            }
+          }
+        }
+      } else if (call.method == 'onDiscoveryFinished') {
+        _isDiscovering = false;
+        notifyListeners();
       }
     });
   }
@@ -63,6 +96,8 @@ class TwsService extends ChangeNotifier {
     final address = (info['address'] as String?) ?? "";
     final battery = (info['batteryLevel'] as num?)?.toInt() ?? -1;
     final driver = (info['driverSize'] as String?) ?? "Dynamic Audio Driver";
+    _hasPermission = (info['hasPermission'] as bool?) ?? true;
+    _isBluetoothEnabled = (info['isBluetoothEnabled'] as bool?) ?? true;
 
     if (connected) {
       _device = _device.copyWith(
@@ -77,8 +112,14 @@ class TwsService extends ChangeNotifier {
       );
     } else {
       _device = _device.copyWith(
-        name: "No Earphones Connected",
-        address: "Turn on Bluetooth and connect earbuds",
+        name: !_hasPermission
+            ? "Permission Required"
+            : !_isBluetoothEnabled
+                ? "Bluetooth is Off"
+                : "No Earphones Connected",
+        address: !_hasPermission
+            ? "Grant Bluetooth access to detect earbuds"
+            : "Connect earbuds or add a device",
         isConnected: false,
         leftBattery: -1,
         rightBattery: -1,
@@ -86,6 +127,16 @@ class TwsService extends ChangeNotifier {
       );
     }
     notifyListeners();
+  }
+
+  Future<void> _refreshPairedOnly() async {
+    try {
+      final devices = await _channel.invokeListMethod<Map>('getPairedDevices');
+      if (devices != null) {
+        _pairedDevices = devices.map((d) => Map<String, dynamic>.from(d)).toList();
+        notifyListeners();
+      }
+    } catch (_) {}
   }
 
   Future<void> refreshConnection({bool silent = false}) async {
@@ -114,8 +165,88 @@ class TwsService extends ChangeNotifier {
     }
   }
 
+  Future<bool> requestPermissions() async {
+    try {
+      final granted = await _channel.invokeMethod<bool>('requestBluetoothPermissions') ?? false;
+      _hasPermission = granted;
+      await refreshConnection();
+      return granted;
+    } catch (e) {
+      debugPrint("Permission request error: $e");
+      return false;
+    }
+  }
+
+  Future<bool> startDiscovery() async {
+    if (!_hasPermission) {
+      final granted = await requestPermissions();
+      if (!granted) return false;
+    }
+    _discoveredDevices.clear();
+    _isDiscovering = true;
+    notifyListeners();
+    try {
+      final started = await _channel.invokeMethod<bool>('startDiscovery') ?? false;
+      if (!started) {
+        _isDiscovering = false;
+        notifyListeners();
+      }
+      return started;
+    } catch (e) {
+      _isDiscovering = false;
+      notifyListeners();
+      return false;
+    }
+  }
+
+  Future<void> stopDiscovery() async {
+    _isDiscovering = false;
+    notifyListeners();
+    try {
+      await _channel.invokeMethod('stopDiscovery');
+    } catch (_) {}
+  }
+
+  Future<bool> pairDevice(String address) async {
+    try {
+      final ok = await _channel.invokeMethod<bool>('pairDevice', {'address': address}) ?? false;
+      await Future.delayed(const Duration(milliseconds: 600));
+      await refreshConnection();
+      return ok;
+    } catch (_) {
+      return false;
+    }
+  }
+
+  Future<bool> connectToDevice(String address) async {
+    try {
+      final ok = await _channel.invokeMethod<bool>('connectDevice', {'address': address}) ?? false;
+      await Future.delayed(const Duration(milliseconds: 800));
+      await refreshConnection();
+      return ok;
+    } catch (_) {
+      return false;
+    }
+  }
+
+  Future<bool> disconnectFromDevice(String address) async {
+    try {
+      final ok = await _channel.invokeMethod<bool>('disconnectDevice', {'address': address}) ?? false;
+      await Future.delayed(const Duration(milliseconds: 600));
+      await refreshConnection();
+      return ok;
+    } catch (_) {
+      return false;
+    }
+  }
+
+  Future<void> openBluetoothSettings() async {
+    try {
+      await _channel.invokeMethod('openBluetoothSettings');
+    } catch (_) {}
+  }
+
   void toggleConnection() {
-    // Manually trigger immediate refresh / re-scan
     refreshConnection();
   }
 
