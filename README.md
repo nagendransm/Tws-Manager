@@ -27,14 +27,14 @@ A specialized Android mobile application built with Flutter to manage, monitor, 
 
 ## 📱 Mobile App Features
 
-### 1. Connection & Live Battery Monitoring
-- **Real-time Bluetooth Connection**: Queries paired and active devices via Android's native Bluetooth stack.
-- **Tri-Battery Indicator**: Live percentage for Left Earbud, Right Earbud, and Charging Case.
+### 1. Connection, Device Management & Live Battery Monitoring
+- **Automatic Bluetooth Detection**: Requests Android 12+ (`BLUETOOTH_CONNECT`, `BLUETOOTH_SCAN`) runtime permissions and listens to A2DP/Headset profile & battery broadcasts.
+- **Add Devices & Management**: Dedicated **Devices** tab to view paired devices, connect/disconnect, scan nearby Bluetooth devices, and pair new TWS earbuds.
+- **Material Design 3 Zero-Scroll Home**: All primary controls, battery rings, and quick toggles fit on the first screen without scrolling.
 - **Estimated Playtime Engine**: Dynamic remaining hours calculation based on current battery charge.
-- **Swift Charge Indicator**: Highlights fast charge capability.
+- **Swift Charge Indicator**: Highlights fast charge capability (`10m = 500m`).
 
-### 2. ANC vs. AI-ENC Noise Control Center
-- **Hardware Clarity**: Educates user on the difference between ANC and AI-ENC.
+### 2. AI-ENC Call Noise Filter
 - **AI-ENC Call Enhancement**: Dual HD mic background suppression toggles, wind noise reduction, and voice frequency focus.
 - **Call Clarity Simulator**: Test your voice through the AI-ENC filter.
 
@@ -86,10 +86,28 @@ flutter build apk --release
 
 ---
 
+## 📦 Download APK
+
+Pre-built Android release APKs are available on [GitHub Releases](https://github.com/nagendransm/Tws-Manager/releases).
+
+---
+
 ## 🛠️ Tech Stack & Architecture
 - **Framework**: Flutter (Dart 3.14+, Material 3)
 - **Platform Layer**: Android Kotlin MethodChannel (`com.mivi.twsmanager/bluetooth`)
-  - `BluetoothAdapter` & `BluetoothDevice.getBatteryLevel()`
+  - `BluetoothAdapter`, `BluetoothA2dp`, `BluetoothHeadset`, & `BluetoothDevice.getBatteryLevel()`
   - Low-level `AudioTrack` tone generator for earbud localization
   - Android `Equalizer` & `BassBoost` audio effects
 - **State Management**: Reactive `ChangeNotifier` / `AnimatedBuilder` architecture
+
+---
+
+## 📄 License
+
+This project is licensed under the **MIT License** — see the [LICENSE](LICENSE) file for details.
+
+### Third-Party Dependency Licenses
+All dependencies used in this project use permissive open-source licenses compatible with MIT:
+- **Flutter SDK** (`flutter`, `flutter_test`, `flutter_lints`): BSD-3-Clause License
+- **cupertino_icons**: MIT License
+- **Android SDK / AndroidX / Kotlin Stdlib**: Apache License 2.0
